@@ -55,6 +55,7 @@ class ModelType(UnifiedModelType, Enum):
     OPENROUTER_QWEN_2_5_72B = 'qwen/qwen-2.5-72b-instruct'
     OPENROUTER_QWEN_2_5_VL_7B = 'qwen/qwen-2.5-vl-7b-instruct'
     OPENROUTER_QWEN_2_5_7B = 'qwen/qwen-2.5-7b-instruct'
+    OPENROUTER_4O_MINI = 'openai/gpt-4o-mini'
 
     # Groq platform models
     GROQ_LLAMA_3_1_8B = "llama-3.1-8b-instant"
@@ -257,6 +258,7 @@ class ModelType(UnifiedModelType, Enum):
             ModelType.OPENROUTER_QWEN_2_5_VL_7B,
             ModelType.OPENROUTER_QWEN_2_5_7B,
             ModelType.QWEN_2_VL_7B,
+            ModelType.OPENROUTER_4O_MINI,
         }
 
     @property
@@ -561,6 +563,7 @@ class ModelType(UnifiedModelType, Enum):
             ModelType.QWEN_2_VL_7B,
             ModelType.OPENROUTER_QWEN_2_5_VL_7B,
             ModelType.OPENROUTER_QWEN_2_5_7B,
+            ModelType.OPENROUTER_4O_MINI,
         }:
             return 32_768
         elif self in {

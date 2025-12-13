@@ -29,8 +29,8 @@ CAPTION_PATH     = TEST_DIR / "figure_caption.json"
 OUTPUT_DIR       = TEST_DIR / "latex_proj"
 OUTPUT_PATH      = OUTPUT_DIR / "poster_output_fix.tex"  # tex 与 figures 都在 OUTPUT_DIR
 
-# 图片父目录（优先 Paper2Poster/，找不到再退回 ROOT_DIR/）
-IMAGES_PARENTS   = [ROOT_DIR / "Paper2Poster", ROOT_DIR]
+# 图片父目录（优先 ROOT_DIR，因为 ROOT_DIR 已经是 Paper2Poster 根目录）
+IMAGES_PARENTS   = [ROOT_DIR]
 
 # ============ 放大参数（可以按需微调） ============
 BEAMER_SCALE_TARGET   = 1.1      # 模板 \usepackage{beamerposter}[... scale=...] 的新值
@@ -255,7 +255,7 @@ def load_arrangement_and_captions():
     return panels_by_id, figures, cap_map_full, cap_map_base
 
 def resolve_images_parent_dir(sample_fig_paths) -> pathlib.Path:
-    # 优先 Paper2Poster/
+    # 从 IMAGES_PARENTS 中查找图片目录
     for parent in IMAGES_PARENTS:
         for sp in sample_fig_paths[:10]:
             if sp:

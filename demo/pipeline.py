@@ -17,7 +17,8 @@ from posterbuilder.build_poster import IMAGES_DIR_NAME
 
 ROOT_DIR = Path(__file__).resolve().parent
 P2V_ASSETS = ROOT_DIR / "Paper2Video" / "assets" / "demo" / "latex_proj"
-P2P_ROOT   = ROOT_DIR / "Paper2Poster"
+# Point to root Paper2Poster directory (parent of demo/)
+P2P_ROOT   = ROOT_DIR.parent
 PB_ROOT    = ROOT_DIR / "posterbuilder"
 sys.path.append(str(P2P_ROOT))
 

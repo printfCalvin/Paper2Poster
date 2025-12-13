@@ -229,12 +229,18 @@ def _prepare_workspace(logs):
 
     # Copy code/assets that do file IO so they are run-local (avoid shared writes)
     # Keep copies as cheap as possible (symlinks=True when supported)
-    needed_dirs = ["posterbuilder", "Paper2Poster"]
+    needed_dirs = ["posterbuilder"]
     for d in needed_dirs:
         src = ROOT / d
         if src.exists():
             _copytree(src, work_dir / d, symlinks=True)
             logs.append(f"   ↪ copied {d}/ → runs/{run_id}/{d}/ (symlink where possible)")
+    
+    # Copy root Paper2Poster directory (parent of demo/)
+    p2p_root = ROOT.parent
+    if p2p_root.exists() and (p2p_root / "PosterAgent").exists():
+        _copytree(p2p_root, work_dir / "Paper2Poster", symlinks=True)
+        logs.append(f"   ↪ copied Paper2Poster/ → runs/{run_id}/Paper2Poster/ (symlink where possible)")
 
     # template/ optional
     tmpl = ROOT / "template"

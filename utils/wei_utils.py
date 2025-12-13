@@ -186,6 +186,12 @@ def get_agent_config(model_type):
             'model_platform': ModelPlatformType.OPENROUTER,
             'model_config': OpenRouterConfig().as_dict(),
         }
+    elif model_type == 'openrouter_4o_mini':
+        agent_config = {
+            'model_type': ModelType.OPENROUTER_4O_MINI,
+            'model_platform': ModelPlatformType.OPENROUTER,
+            'model_config': OpenRouterConfig().as_dict(),
+        }
     else:
         agent_config = {
             'model_type': model_type,

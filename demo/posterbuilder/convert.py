@@ -29,8 +29,8 @@ CAPTION_PATH     = TEST_DIR / "contents" / "figure_caption.json"
 OUTPUT_DIR       = TEST_DIR / "latex_proj"
 OUTPUT_PATH      = OUTPUT_DIR / "poster_output.tex"
 
-# 图片父目录（关键修正）：默认 Paper2Poster/，找不到再退回 ROOT_DIR/
-IMAGES_PARENTS   = [ROOT_DIR / "Paper2Poster", ROOT_DIR]
+# 图片父目录（关键修正）：ROOT_DIR 已经是 Paper2Poster 根目录
+IMAGES_PARENTS   = [ROOT_DIR]
 
 # ============ 放大与排版参数 ============
 BEAMER_SCALE_TARGET   = 1.0      # 模板 \usepackage{beamerposter}[... scale=...] 的新值

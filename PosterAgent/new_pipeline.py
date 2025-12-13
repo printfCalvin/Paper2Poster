@@ -16,6 +16,19 @@ from utils.config_utils import (
 from utils.style_utils import apply_all_styles
 from utils.theme_utils import get_default_theme, create_theme_with_alignment, resolve_colors
 
+# Import Beamer support (optional)
+try:
+    from PosterAgent.gen_beamer_code import (
+        generate_beamer_poster_code,
+        convert_pptx_layout_to_beamer,
+        save_beamer_code,
+        compile_beamer_to_pdf
+    )
+    BEAMER_AVAILABLE = True
+except ImportError:
+    BEAMER_AVAILABLE = False
+    print("Warning: Beamer support not available. Install required dependencies or check gen_beamer_code.py")
+
 import argparse
 import json
 import os
@@ -52,6 +65,16 @@ if __name__ == '__main__':
     parser.add_argument('--use_google_search', action='store_true',
                        help='Use Google Custom Search API for logo search (requires API keys in .env)')
 
+    # Output format arguments
+    parser.add_argument('--output_format', type=str, default='pptx', choices=['pptx', 'beamer'],
+                       help='Output format: pptx (PowerPoint) or beamer (LaTeX)')
+    parser.add_argument('--beamer_theme', type=str, default='default',
+                       help='Beamer theme name (default, Madrid, Warsaw, gemini, etc.)')
+    parser.add_argument('--beamer_width_cm', type=float, default=None,
+                       help='Beamer poster width in centimeters (defaults to converted inches)')
+    parser.add_argument('--beamer_height_cm', type=float, default=None,
+                       help='Beamer poster height in centimeters (defaults to converted inches)')
+
     args = parser.parse_args()
 
     start_time = time.time()
@@ -68,6 +91,10 @@ if __name__ == '__main__':
     else:
         poster_name = args.poster_name
     meta_json_path = args.poster_path.replace('paper.pdf', 'meta.json')
+    # Determine relative directory (without filename) for outputs
+    poster_rel_dir = os.path.dirname(args.poster_path)
+    if poster_rel_dir == '':
+        poster_rel_dir = os.path.splitext(args.poster_path)[0]
     if args.poster_width_inches is not None and args.poster_height_inches is not None:
         poster_width = args.poster_width_inches * units_per_inch
         poster_height = args.poster_height_inches * units_per_inch
@@ -373,66 +400,213 @@ if __name__ == '__main__':
     )
 
     # === Poster Generation ===
-    print("\n🎯 Generating PowerPoint code...", flush=True)
+    output_format = getattr(args, 'output_format', 'pptx').lower()
+    
+    if output_format == 'beamer' and BEAMER_AVAILABLE:
+        print("\n🎯 Generating Beamer poster (LaTeX)...", flush=True)
+        
+        # Extract poster info from content
+        poster_info = {
+            "title": args.poster_name,
+            "author": "Auto-generated",
+            "institute": "Auto-detected Institution"
+        }
+        
+        # Try to extract title, author, institute from bullet_content
+        if isinstance(bullet_content, list) and len(bullet_content) > 0:
+            first_section = bullet_content[0]
+            if isinstance(first_section, dict):
+                # Extract title - handle both string and list formats
+                if "poster_title" in first_section:
+                    title_val = first_section["poster_title"]
+                    if isinstance(title_val, list):
+                        # Extract text from title_blocks structure
+                        poster_info["title"] = " ".join([
+                            r.get("text", "") for block in title_val 
+                            for r in block.get("runs", []) if isinstance(block, dict)
+                        ]).strip() or str(args.poster_name)
+                    else:
+                        poster_info["title"] = str(title_val) if title_val else args.poster_name
+                elif "title" in first_section:
+                    title_val = first_section["title"]
+                    if isinstance(title_val, list):
+                        poster_info["title"] = " ".join([
+                            r.get("text", "") for block in title_val 
+                            for r in block.get("runs", []) if isinstance(block, dict)
+                        ]).strip() or str(args.poster_name)
+                    else:
+                        poster_info["title"] = str(title_val) if title_val else args.poster_name
+                # Also check title_blocks if available
+                if "title_blocks" in first_section and isinstance(first_section["title_blocks"], list):
+                    title_text = " ".join([
+                        r.get("text", "") for block in first_section["title_blocks"]
+                        for r in block.get("runs", []) if isinstance(block, dict) and "runs" in block
+                    ]).strip()
+                    if title_text:
+                        poster_info["title"] = title_text
+        
+        # Convert layout data to Beamer format
+        layout_data = {
+            "text_arrangement": text_arrangement_inches,
+            "figure_arrangement": figure_arrangement_inches
+        }
+        beamer_data = convert_pptx_layout_to_beamer(layout_data)
+        
+        # Map bullet_content to sections - merge content from bullet_content into beamer sections
+        # The bullet_content uses "title", "textbox1", "textbox2" (not "_blocks" suffix)
+        for i, section in enumerate(beamer_data["sections"]):
+            if i < len(bullet_content):
+                section_data = bullet_content[i]
+                if isinstance(section_data, dict):
+                    # Map from bullet_content format to beamer section format
+                    # bullet_content uses: "title", "textbox1", "textbox2"
+                    # beamer sections expect: "title_blocks", "textbox1_blocks", "textbox2_blocks"
+                    section["title_blocks"] = section_data.get("title", section_data.get("title_blocks", []))
+                    section["textbox1_blocks"] = section_data.get("textbox1", section_data.get("textbox1_blocks", []))
+                    section["textbox2_blocks"] = section_data.get("textbox2", section_data.get("textbox2_blocks", []))
+                    
+                    # Extract title string for fallback
+                    if "title_str" not in section:
+                        title_blocks = section.get("title_blocks", [])
+                        if isinstance(title_blocks, list) and len(title_blocks) > 0:
+                            first_title = title_blocks[0]
+                            if isinstance(first_title, dict) and "runs" in first_title:
+                                section["title_str"] = " ".join([
+                                    r.get("text", "") for r in first_title.get("runs", [])
+                                ]).strip()
+                            else:
+                                section["title_str"] = section.get("title", f"Section {i+1}")
+                        else:
+                            section["title_str"] = section.get("title", f"Section {i+1}")
+            else:
+                # If no matching bullet_content, ensure required fields exist
+                if "title_blocks" not in section:
+                    section["title_blocks"] = []
+                if "textbox1_blocks" not in section:
+                    section["textbox1_blocks"] = []
+                if "textbox2_blocks" not in section:
+                    section["textbox2_blocks"] = []
+                if "title_str" not in section:
+                    section["title_str"] = section.get("title", f"Section {i+1}")
+        
+        # Update poster info
+        beamer_data['poster_info'].update(poster_info)
+        
+        # Convert inches to centimeters
+        width_cm = args.beamer_width_cm if args.beamer_width_cm else poster_width_inches * 2.54
+        height_cm = args.beamer_height_cm if args.beamer_height_cm else poster_height_inches * 2.54
+        
+        # Generate Beamer code
+        beamer_code = generate_beamer_poster_code(
+            sections=beamer_data["sections"],
+            figures=beamer_data["figures"],
+            poster_info=beamer_data["poster_info"],
+            width_cm=width_cm,
+            height_cm=height_cm,
+            theme=getattr(args, 'beamer_theme', 'default'),
+            output_path=f"{args.tmp_dir}/{poster_name}.tex"
+        )
+        
+        # Save Beamer code
+        tex_path = f"{args.tmp_dir}/{poster_name}.tex"
+        save_beamer_code(beamer_code, tex_path)
+        
+        # Compile to PDF
+        print("\n📄 Compiling Beamer to PDF...", flush=True)
+        success = compile_beamer_to_pdf(tex_path, args.tmp_dir)
+        
+        if not success:
+            raise RuntimeError('Error in compiling Beamer to PDF')
+        
+        # Create output directory
+        output_dir = f'<{args.model_name_t}_{args.model_name_v}>_generated_beamer_posters/{poster_rel_dir}'
+        os.makedirs(output_dir, exist_ok=True)
+        
+        # Copy generated files
+        shutil.copy(tex_path, os.path.join(output_dir, f'{poster_name}.tex'))
+        pdf_path = os.path.join(args.tmp_dir, f'{poster_name}.pdf')
+        if os.path.exists(pdf_path):
+            shutil.copy(pdf_path, os.path.join(output_dir, f'{poster_name}.pdf'))
+            print(f'✅ Beamer poster PDF saved to {os.path.join(output_dir, f"{poster_name}.pdf")}')
+        else:
+            print(f'⚠️  PDF not found at {pdf_path}')
+        
+        # Copy logos to output directory for reference
+        logos_dir = os.path.join(output_dir, 'logos')
+        if institution_logo_path or conference_logo_path:
+            os.makedirs(logos_dir, exist_ok=True)
+            if institution_logo_path and os.path.exists(institution_logo_path):
+                shutil.copy2(institution_logo_path, os.path.join(logos_dir, 'institution_logo' + os.path.splitext(institution_logo_path)[1]))
+            if conference_logo_path and os.path.exists(conference_logo_path):
+                shutil.copy2(conference_logo_path, os.path.join(logos_dir, 'conference_logo' + os.path.splitext(conference_logo_path)[1]))
+        
+        print(f'✅ Beamer poster LaTeX saved to {os.path.join(output_dir, f"{poster_name}.tex")}')
+        
+    else:
+        # Default: PowerPoint generation
+        if output_format == 'beamer' and not BEAMER_AVAILABLE:
+            print("⚠️  Beamer requested but not available. Falling back to PowerPoint.")
+        
+        print("\n🎯 Generating PowerPoint code...", flush=True)
 
-    # Create theme with alignment
-    base_theme = get_default_theme()
-    theme_with_alignment = create_theme_with_alignment(
-        base_theme,
-        getattr(args, 'section_title_vertical_align', None)
-    )
+        # Create theme with alignment
+        base_theme = get_default_theme()
+        theme_with_alignment = create_theme_with_alignment(
+            base_theme,
+            getattr(args, 'section_title_vertical_align', None)
+        )
 
-    poster_code = generate_poster_code(
-        panel_arrangement_inches,
-        text_arrangement_inches,
-        figure_arrangement_inches,
-        presentation_object_name='poster_presentation',
-        slide_object_name='poster_slide',
-        utils_functions=utils_functions,
-        slide_width=width_inch,
-        slide_height=height_inch,
-        img_path=None,
-        save_path=f'{args.tmp_dir}/poster.pptx',
-        visible=False,
-        content=bullet_content,
-        theme=theme_with_alignment,
-        tmp_dir=args.tmp_dir,
-    )
+        poster_code = generate_poster_code(
+            panel_arrangement_inches,
+            text_arrangement_inches,
+            figure_arrangement_inches,
+            presentation_object_name='poster_presentation',
+            slide_object_name='poster_slide',
+            utils_functions=utils_functions,
+            slide_width=width_inch,
+            slide_height=height_inch,
+            img_path=None,
+            save_path=f'{args.tmp_dir}/poster.pptx',
+            visible=False,
+            content=bullet_content,
+            theme=theme_with_alignment,
+            tmp_dir=args.tmp_dir,
+        )
 
-    # Add logos to the poster
-    print("\n🖼️ Adding logos to poster...", flush=True)
-    poster_code = add_logos_to_poster_code(
-        poster_code,
-        width_inch,
-        height_inch,
-        institution_logo_path=institution_logo_path,
-        conference_logo_path=conference_logo_path
-    )
+        # Add logos to the poster
+        print("\n🖼️ Adding logos to poster...", flush=True)
+        poster_code = add_logos_to_poster_code(
+            poster_code,
+            width_inch,
+            height_inch,
+            institution_logo_path=institution_logo_path,
+            conference_logo_path=conference_logo_path
+        )
 
-    output, err = run_code(poster_code)
-    if err is not None:
-        raise RuntimeError(f'Error in generating PowerPoint: {err}')
+        output, err = run_code(poster_code)
+        if err is not None:
+            raise RuntimeError(f'Error in generating PowerPoint: {err}')
 
-    # Step 8: Create a folder in the output directory
-    output_dir = f'<{args.model_name_t}_{args.model_name_v}>_generated_posters/{args.poster_path.replace("paper.pdf", "")}'
-    os.makedirs(output_dir, exist_ok=True)
+        # Step 8: Create a folder in the output directory
+        output_dir = f'<{args.model_name_t}_{args.model_name_v}>_generated_posters/{poster_rel_dir}'
+        os.makedirs(output_dir, exist_ok=True)
 
-    # Copy logos to output directory for reference
-    logos_dir = os.path.join(output_dir, 'logos')
-    if institution_logo_path or conference_logo_path:
-        os.makedirs(logos_dir, exist_ok=True)
-        if institution_logo_path and os.path.exists(institution_logo_path):
-            shutil.copy2(institution_logo_path, os.path.join(logos_dir, 'institution_logo' + os.path.splitext(institution_logo_path)[1]))
-        if conference_logo_path and os.path.exists(conference_logo_path):
-            shutil.copy2(conference_logo_path, os.path.join(logos_dir, 'conference_logo' + os.path.splitext(conference_logo_path)[1]))
+        # Copy logos to output directory for reference
+        logos_dir = os.path.join(output_dir, 'logos')
+        if institution_logo_path or conference_logo_path:
+            os.makedirs(logos_dir, exist_ok=True)
+            if institution_logo_path and os.path.exists(institution_logo_path):
+                shutil.copy2(institution_logo_path, os.path.join(logos_dir, 'institution_logo' + os.path.splitext(institution_logo_path)[1]))
+            if conference_logo_path and os.path.exists(conference_logo_path):
+                shutil.copy2(conference_logo_path, os.path.join(logos_dir, 'conference_logo' + os.path.splitext(conference_logo_path)[1]))
 
-    # Step 9: Move poster.pptx to the output directory
-    pptx_path = os.path.join(output_dir, f'{poster_name}.pptx')
-    shutil.move(f'{args.tmp_dir}/poster.pptx', pptx_path)
-    print(f'Poster PowerPoint saved to {pptx_path}')
-    # Step 10: Convert the PowerPoint to images
-    ppt_to_images(pptx_path, output_dir)
-    print(f'Poster images saved to {output_dir}')
+        # Step 9: Move poster.pptx to the output directory
+        pptx_path = os.path.join(output_dir, f'{poster_name}.pptx')
+        shutil.move(f'{args.tmp_dir}/poster.pptx', pptx_path)
+        print(f'Poster PowerPoint saved to {pptx_path}')
+        # Step 10: Convert the PowerPoint to images
+        ppt_to_images(pptx_path, output_dir)
+        print(f'Poster images saved to {output_dir}')
 
     end_time = time.time()
     time_taken = end_time - start_time

@@ -23,7 +23,7 @@ CAPTION_PATH     = TEST_DIR / "figure_caption.json"
 OUTPUT_DIR       = TEST_DIR / "latex_proj"
 OUTPUT_PATH      = OUTPUT_DIR / "poster_output_fix.tex"
 
-IMAGES_PARENTS   = [ROOT_DIR / "Paper2Poster", ROOT_DIR]
+IMAGES_PARENTS   = [ROOT_DIR]
 
 # ---------- 版式与字号 ----------
 BEAMER_SCALE_TARGET   = 1.15
